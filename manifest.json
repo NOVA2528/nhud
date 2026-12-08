@@ -1,1 +1,15 @@
-
+{
+  "name": "nHUD — Live PC Telemetry",
+  "short_name": "nHUD",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/900/900618.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
