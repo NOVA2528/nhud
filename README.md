@@ -3,34 +3,54 @@ Ultra-lightweight PC-to-phone live hardware telemetry monitor (FPS, CPU, GPU, RA
 
 # nHUD
 
-**Ultra-lightweight PC-to-phone live hardware telemetry monitor—built to watch your FPS, CPU, GPU, and RAM on Android without sacrificing gaming performance.**
+**Zero-bloat PC-to-mobile hardware telemetry—monitor FPS, CPU, GPU, and RAM on Android over your local network without running heavy overlays or Python on your gaming PC.**
 
-Most hardware monitors either render heavy overlays on your gaming rig or spawn background processes that eat into CPU/GPU headroom. **nHUD** keeps your PC side minimal and headless while offloading all charts, alerts, and match logging to your phone.
-
----
-
-## Why nHUD?
-
-* **Zero PC UI Overhead:** All visual rendering, sparklines, and thermal flash alerts run on your phone—nothing is drawn on your gaming screen or rendered on your PC.
-* **Low-Overhead Sensor Reads:** Reads CPU/RAM metrics via `psutil`, NVIDIA GPU stats directly through NVML (`nvidia-ml-py`) without spawning `nvidia-smi.exe` subprocesses, and live game frame rates from RivaTuner (`RTSSSharedMemoryV2`) shared memory.
-* **On-Demand Execution:** Start the PC agent before a match over local Wi-Fi or USB tethering, and stop it cleanly with `Ctrl + C` when you are done.
-* **Match Session Summaries:** Track **Average FPS**, **1% Low FPS**, **Peak GPU Temp**, and **Peak CPU Load** directly on your phone during a session.
+Built for players who want clean hardware visibility without extra screen clutter or background software eating into match performance. **nHUD** keeps the PC side lightweight and on-demand while handling charts, thermal alerts, and match logging on your phone.
 
 ---
 
-## Downloads (Releases)
+## Key Features
 
-Grab the latest build from the **Releases** tab on this repository:
-
-* **Android App (`.apk`):** Install **nHUD** directly on your Android phone.
-* **PC Agent (`.zip`):** Extract and run the lightweight Python telemetry server on Windows.
+* **Standalone PC Agent (`pc_agent.exe`):** Run on demand before a match and close when finished—no Python installation or permanent background service required.
+* **Low-Overhead Telemetry:** Reads CPU and memory usage via `psutil`, NVIDIA GPU metrics directly through NVML, and live frame rates from RivaTuner (`RTSSSharedMemoryV2`) shared memory without rendering extra UI on the gaming rig.
+* **Phone-First Match Dashboard:** View live FPS, frame time (`ms`), CPU/GPU/RAM bars, a real-time FPS sparkline, thermal warning flashes, and match session summaries (**Avg FPS**, **1% Low FPS**, **Peak GPU Temp**, and **Peak CPU Load**) on Android.
+* **Simple Two-Part Release:** Ship a ready-to-run **PC `.zip`** alongside a standalone **Android `.apk`**.
 
 ---
 
-## Quick Setup Guide
+## Releases
 
-### 1. On Your Windows PC
-1. Download and extract **`nHUD-PC-Agent.zip`** from **Releases** (or grab `pc_agent.py` from this repository).
-2. Open PowerShell or Command Prompt in that folder and install the lightweight dependencies:
-   ```bash
-   pip install psutil nvidia-ml-py
+Download the latest release assets from the **Releases** tab:
+
+* **`nHUD-PC-Agent.zip`** — Contains `pc_agent.exe` and quick setup instructions for Windows.
+* **`nHUD.apk`** — Android app package for connecting to your PC over local Wi-Fi or USB tethering.
+
+---
+
+## Quick Start
+
+### 1. Windows PC Setup
+1. Download and extract **`nHUD-PC-Agent.zip`** from **Releases**.
+2. Double-click **`pc_agent.exe`** to start the local telemetry server on port `8765` (allow Windows Defender Firewall for Private networks if prompted).
+3. Run `ipconfig` in Command Prompt or PowerShell to find your PC's **IPv4 Address** (for example `192.168.1.24`).
+4. *(Optional)* Keep RivaTuner Statistics Server (RTSS) open in the tray with its on-screen display disabled if you want live game FPS reported.
+5. Close **`pc_agent.exe`** (`Ctrl + C` or close the window) once you finish gaming.
+
+### 2. Android Phone Setup
+1. Download and install **`nHUD.apk`** from **Releases**.
+2. Connect your phone to the same router/network as your PC or use USB tethering.
+3. Open **nHUD**, enter `<your-pc-ip>:8765` (for example `192.168.1.24:8765`), and tap **Connect**.
+4. Choose **1s Fast** or **2s Eco** polling, or tap **Start Match Log** to record a session.
+
+> **Connection Tip:** If Android blocks local `http://` traffic from an `https://` web/app context, enable **Insecure content** for your GitHub Pages origin in Chrome's **Site settings**, and make sure router client/AP isolation is turned off.
+
+---
+
+## Architecture
+
+```text
+[ Windows PC ]                                      [ Android Phone ]
+pc_agent.exe (:8765) ─── Local JSON (LAN/Tether) ──► nHUD (APK / PWA)
+  ├─ psutil (CPU & RAM)                              ├─ FPS & Frame Time Graph
+  ├─ pynvml (GPU Temp, Load, VRAM)                   ├─ CPU / GPU / RAM Cards
+  └─ RTSSSharedMemoryV2 (Live FPS)                   └─ Thermal Flash & Match Log
