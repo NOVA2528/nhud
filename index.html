@@ -1,1 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f17" />
+  <link rel="manifest" href="manifest.json" />
+  <title>nHUD — Live PC Telemetry</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a29;
+      --border: #1f2a40;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --good: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 14px; transition: box-shadow 0.2s; min-height: 100vh; }
+    body.alert-flash { box-shadow: inset 0 0 0 4px var(--danger); }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    h1 { font-size: 1.25rem; letter-spacing: 0.6px; }
+    .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; background: #1e293b; color: var(--muted); }
+    .badge.live { background: rgba(34, 197, 94, 0.15); color: var(--good); }
+    .conn-bar { display: flex; gap: 8px; margin-bottom: 14px; }
+    input { flex: 1; background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 10px; font-size: 0.95rem; }
+    button { background: var(--accent); color: #06101d; border: none; padding: 10px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    button.sec { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    button.stop { background: var(--danger); color: #fff; }
+    .hero { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+    .hero-top { display: flex; justify-content: space-between; align-items: baseline; }
+    .fps-val { font-size: 3rem; font-weight: 800; color: var(--good); line-height: 1; }
+    .sub-metric { font-size: 0.85rem; color: var(--muted); }
+    canvas { width: 100%; height: 64px; margin-top: 10px; display: block; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    .val { font-size: 1.65rem; font-weight: 700; margin: 4px 0; }
+    .bar-bg { height: 6px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s; }
+    .controls { display: flex; gap: 8px; margin-bottom: 12px; }
+    .controls button { flex: 1; font-size: 0.85rem; padding: 9px; }
+    .session-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; font-size: 0.85rem; color: var(--muted); }
+    .session-box strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>nHUD</h1>
+    <span id="statusBadge" class="badge">DISCONNECTED</span>
+  </header>
 
+  <div class="conn-bar">
+    <input id="hostInput" type="text" placeholder="PC IP:Port (e.g. 192.168.1.15:8765)" />
+    <button id="connectBtn">Connect</button>
+  </div>
+
+  <div class="hero">
+    <div class="hero-top">
+      <div>
+        <div class="label">LIVE FPS (RTSS)</div>
+        <div id="fpsVal" class="fps-val">--</div>
+      </div>
+      <div style="text-align:right">
+        <div class="sub-metric">Frame Time: <strong id="ftVal">-- ms</strong></div>
+        <div class="sub-metric">Poll: <strong id="pollLabel">1.0s</strong></div>
+      </div>
+    </div>
+    <canvas id="sparkline" width="320" height="64"></canvas>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">CPU Load</div>
+      <div id="cpuLoad" class="val">--%</div>
+      <div class="sub-metric" id="cpuFreq">-- GHz</div>
+      <div class="bar-bg"><div id="cpuBar" class="bar-fill"></div></div>
+    </div>
+    <div class="card">
+      <div class="label">GPU Temp</div>
+      <div id="gpuTemp" class="val">--°C</div>
+      <div class="sub-metric" id="gpuName">NVIDIA GPU</div>
+      <div class="bar-bg"><div id="tempBar" class="bar-fill"></div></div>
+    </div>
+    <div class="card">
+      <div class="label">GPU Load</div>
+      <div id="gpuLoad" class="val">--%</div>
+      <div class="sub-metric" id="vramVal">VRAM: -- / -- MB</div>
+      <div class="bar-bg"><div id="gpuBar" class="bar-fill"></div></div>
+    </div>
+    <div class="card">
+      <div class="label">System RAM</div>
+      <div id="ramVal" class="val">--%</div>
+      <div class="sub-metric" id="ramDetail">-- / -- GB</div>
+      <div class="bar-bg"><div id="ramBar" class="bar-fill"></div></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="sec" onclick="setRate(1000)">1s Fast</button>
+    <button class="sec" onclick="setRate(2000)">2s Eco</button>
+    <button id="recBtn" onclick="toggleSession()">Start Match Log</button>
+  </div>
+
+  <div class="session-box" id="sessionBox">
+    Tap <strong>Start Match Log</strong> during a game to record Avg FPS, 1% Low FPS, and Peak GPU Temp on your phone.
+  </div>
+
+  <script>
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+    const hostInput = document.getElementById("hostInput");
+    const connectBtn = document.getElementById("connectBtn");
+    const badge = document.getElementById("statusBadge");
+    hostInput.value = localStorage.getItem("nhud_host") || "";
+
+    let timer = null;
+    let pollMs = 1000;
+    let fpsHistory = [];
+    let recording = false;
+    let sessionStats = { fps: [], maxTemp: 0, maxCpu: 0 };
+
+    function setRate(ms) {
+      pollMs = ms;
+      document.getElementById("pollLabel").textContent = (ms / 1000).toFixed(1) + "s";
+      if (timer) startPolling();
+    }
+
+    function toggleSession() {
+      const btn = document.getElementById("recBtn");
+      const box = document.getElementById("sessionBox");
+      if (!recording) {
+        recording = true;
+        sessionStats = { fps: [], maxTemp: 0, maxCpu: 0 };
+        btn.textContent = "Stop & Save Log";
+        btn.classList.add("stop");
+        box.innerHTML = "Recording live telemetry on phone...";
+      } else {
+        recording = false;
+        btn.textContent = "Start Match Log";
+        btn.classList.remove("stop");
+        if (sessionStats.fps.length === 0) {
+          box.innerHTML = "No active FPS samples recorded (keep RTSS open in tray for FPS).";
+          return;
+        }
+        const sorted = [...sessionStats.fps].sort((a, b) => a - b);
+        const avg = (sorted.reduce((a, b) => a + b, 0) / sorted.length).toFixed(1);
+        const low1Idx = Math.max(0, Math.floor(sorted.length * 0.01));
+        const low1 = sorted[low1Idx].toFixed(1);
+        box.innerHTML = `<strong>Last Match Summary:</strong> Avg FPS: <strong>${avg}</strong> | 1% Low: <strong>${low1}</strong> | Peak GPU: <strong>${sessionStats.maxTemp}°C</strong> | Peak CPU: <strong>${sessionStats.maxCpu}%</strong>`;
+      }
+    }
+
+    function drawSparkline() {
+      const canvas = document.getElementById("sparkline");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (fpsHistory.length < 2) return;
+      const max = Math.max(...fpsHistory, 60);
+      const min = Math.min(...fpsHistory, 0);
+      const range = Math.max(max - min, 10);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      fpsHistory.forEach((v, i) => {
+        const x = (i / (fpsHistory.length - 1)) * canvas.width;
+        const y = canvas.height - ((v - min) / range) * (canvas.height - 10) - 5;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    async function fetchStats() {
+      const host = hostInput.value.trim().replace(/^https?:\/\//, "");
+      if (!host) return;
+      try {
+        const res = await fetch(`http://${host}/stats`, { cache: "no-store" });
+        const d = await res.json();
+        badge.textContent = "LIVE";
+        badge.classList.add("live");
+
+        const fps = d.fps > 0 ? Math.round(d.fps) : null;
+        document.getElementById("fpsVal").textContent = fps !== null ? fps : "IDLE";
+        document.getElementById("ftVal").textContent = fps ? (1000 / fps).toFixed(1) + " ms" : "-- ms";
+
+        if (fps !== null) {
+          fpsHistory.push(fps);
+          if (fpsHistory.length > 40) fpsHistory.shift();
+          drawSparkline();
+        }
+
+        document.getElementById("cpuLoad").textContent = `${d.cpu_percent}%`;
+        document.getElementById("cpuFreq").textContent = `${d.cpu_ghz} GHz`;
+        document.getElementById("cpuBar").style.width = `${d.cpu_percent}%`;
+
+        document.getElementById("gpuTemp").textContent = d.gpu_temp !== null ? `${d.gpu_temp}°C` : "N/A";
+        document.getElementById("gpuName").textContent = d.gpu_name || "GPU";
+        document.getElementById("tempBar").style.width = `${Math.min(d.gpu_temp || 0, 100)}%`;
+
+        document.getElementById("gpuLoad").textContent = d.gpu_percent !== null ? `${d.gpu_percent}%` : "N/A";
+        document.getElementById("vramVal").textContent = d.vram_total_mb ? `VRAM: ${d.vram_used_mb} / ${d.vram_total_mb} MB` : "VRAM: N/A";
+        document.getElementById("gpuBar").style.width = `${d.gpu_percent || 0}%`;
+
+        document.getElementById("ramVal").textContent = `${d.ram_percent}%`;
+        document.getElementById("ramDetail").textContent = `${d.ram_used_gb} / ${d.ram_total_gb} GB`;
+        document.getElementById("ramBar").style.width = `${d.ram_percent}%`;
+
+        if (d.gpu_temp >= 82) {
+          document.body.classList.add("alert-flash");
+        } else {
+          document.body.classList.remove("alert-flash");
+        }
+
+        if (recording) {
+          if (fps !== null) sessionStats.fps.push(fps);
+          if (d.gpu_temp > sessionStats.maxTemp) sessionStats.maxTemp = d.gpu_temp;
+          if (d.cpu_percent > sessionStats.maxCpu) sessionStats.maxCpu = d.cpu_percent;
+        }
+      } catch (err) {
+        badge.textContent = "OFFLINE";
+        badge.classList.remove("live");
+      }
+    }
+
+    function startPolling() {
+      if (timer) clearInterval(timer);
+      localStorage.setItem("nhud_host", hostInput.value.trim());
+      fetchStats();
+      timer = setInterval(fetchStats, pollMs);
+    }
+
+    connectBtn.addEventListener("click", startPolling);
+    if (hostInput.value) startPolling();
+  </script>
+</body>
+</html>
